@@ -1,6 +1,7 @@
 import os
 import json
 import uuid
+from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -11,7 +12,7 @@ from services.trainer_counter import get_next_trainer_code
 from services.trainer_utils import get_latest_trainer_document, get_trainer_documents_by_type
 from services.email_sender import send_email_with_attachment
 from services.email_templates import build_email_for_document_type
-from services.generator import generate_document
+from services.generator import generate_document, _sanitize_filename_part
 from services.invoice_counter import get_next_invoice_number
 from services.app_paths import UPLOADED_DOCUMENTS_DIR as UPLOADS_DIR, GENERATED_FILES_DIR
 
@@ -209,12 +210,35 @@ def generate_invoice_from_po(
     except Exception:
         po_fields = {}
 
+    attended = request.attended_dates or po_fields.get("engagement_dates") or []
+    training_days = len(attended) if isinstance(attended, list) else 0
+
+    try:
+        rate_per_day = float(str(po_fields.get("rate") or "").replace(",", ""))
+    except (ValueError, TypeError):
+        rate_per_day = None
+
+    training_amount = round(training_days * rate_per_day, 2) if (training_days and rate_per_day) else None
+
+    def _fmt(val):
+        if val is None:
+            return ""
+        return f"{val:,.2f}".rstrip("0").rstrip(".")
+
     invoice_fields = {
         "trainer_name": trainer.name,
         "po_number": po_fields.get("po_number") or "",
         "technology": po_fields.get("technology") or "",
         "invoice_number": get_next_invoice_number(db),
-        "attended_dates": request.attended_dates or [],
+        "invoice_date": date.today().strftime("%d-%b-%Y"),
+        "attended_dates": attended,
+        "training_days": training_days or "",
+        "rate_per_day": _fmt(rate_per_day),
+        "training_amount": _fmt(training_amount),
+        "travel_amount": "",
+        "food_amount": "",
+        "accommodation_amount": "",
+        "total_amount": _fmt(training_amount),
     }
 
     try:
@@ -271,7 +295,8 @@ def send_document_by_id(trainer_id: int, document_id: int, db: Session = Depends
         fields = {}
 
     reference_number = fields.get("po_number") if record.document_type == "po" else fields.get("invoice_number")
-    subject, body = build_email_for_document_type(record.document_type, trainer.name, reference_number)
+    payment_days = fields.get("payment_days") if record.document_type == "po" else None
+    subject, body, html_body = build_email_for_document_type(record.document_type, trainer.name, reference_number, payment_days)
 
     try:
         send_email_with_attachment(
@@ -280,6 +305,7 @@ def send_document_by_id(trainer_id: int, document_id: int, db: Session = Depends
             subject=subject,
             body=body,
             attachment_path=file_path,
+            html_body=html_body,
         )
     except Exception as e:
         raise HTTPException(status_code=422, detail={"error": f"Email sending failed: {str(e)}"})
@@ -309,14 +335,14 @@ async def send_document_to_trainer(
     if extension not in allowed_extensions:
         raise HTTPException(status_code=422, detail={"error": "Only PDF or DOCX files are allowed"})
 
-    saved_filename = f"{doc_type}_{trainer.trainer_code}_{uuid.uuid4().hex[:8]}.{extension}"
+    saved_filename = f"{_sanitize_filename_part(trainer.name)}_{doc_type}_{date.today().strftime('%Y%m%d')}_{uuid.uuid4().hex[:6]}.{extension}"
     saved_path = os.path.join(UPLOADS_DIR, saved_filename)
 
     contents = await file.read()
     with open(saved_path, "wb") as f:
         f.write(contents)
 
-    subject, body = build_email_for_document_type(doc_type, trainer.name)
+    subject, body, html_body = build_email_for_document_type(doc_type, trainer.name)
 
     try:
         send_email_with_attachment(
@@ -325,6 +351,7 @@ async def send_document_to_trainer(
             subject=subject,
             body=body,
             attachment_path=saved_path,
+            html_body=html_body,
         )
     except Exception as e:
         raise HTTPException(status_code=422, detail={"error": f"Email sending failed: {str(e)}"})

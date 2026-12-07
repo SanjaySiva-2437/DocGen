@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from models.database import get_db
-from models.schemas import EmailSettings
+from models.schemas import EmailSettings, CompanyAccount
 from services.email_config import get_email_config, save_email_config
 from services.email_sender import send_email_with_attachment
 import os
@@ -82,3 +82,75 @@ def send_test_email(request: TestEmailRequest, db: Session = Depends(get_db)):
             os.remove(tmp_path)
 
     return {"status": "sent", "to": request.to_email}
+
+
+class CompanyAccountRequest(BaseModel):
+    label: str
+    account_holder_name: str
+    bank_name: str
+    account_number: str
+    ifsc_code: str
+    pan_number: str
+    mode_of_payment: str
+
+
+def _account_dict(rec: CompanyAccount) -> dict:
+    return {
+        "id": rec.id,
+        "label": rec.label,
+        "account_holder_name": rec.account_holder_name,
+        "bank_name": rec.bank_name or "",
+        "account_number": rec.account_number,
+        "ifsc_code": rec.ifsc_code or "",
+        "pan_number": rec.pan_number or "",
+        "mode_of_payment": rec.mode_of_payment or "",
+    }
+
+
+@router.get("/settings/company-accounts")
+def list_company_accounts(db: Session = Depends(get_db)):
+    accounts = db.query(CompanyAccount).order_by(CompanyAccount.id).all()
+    return {"accounts": [_account_dict(a) for a in accounts]}
+
+
+@router.post("/settings/company-accounts")
+def create_company_account(request: CompanyAccountRequest, db: Session = Depends(get_db)):
+    rec = CompanyAccount(
+        label=request.label.strip(),
+        account_holder_name=request.account_holder_name.strip(),
+        bank_name=request.bank_name.strip(),
+        account_number=request.account_number.strip(),
+        ifsc_code=request.ifsc_code.strip(),
+        pan_number=request.pan_number.strip(),
+        mode_of_payment=request.mode_of_payment.strip(),
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return _account_dict(rec)
+
+
+@router.put("/settings/company-accounts/{account_id}")
+def update_company_account(account_id: int, request: CompanyAccountRequest, db: Session = Depends(get_db)):
+    rec = db.query(CompanyAccount).filter(CompanyAccount.id == account_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail={"error": "Account not found"})
+    rec.label = request.label.strip()
+    rec.account_holder_name = request.account_holder_name.strip()
+    rec.bank_name = request.bank_name.strip()
+    rec.account_number = request.account_number.strip()
+    rec.ifsc_code = request.ifsc_code.strip()
+    rec.pan_number = request.pan_number.strip()
+    rec.mode_of_payment = request.mode_of_payment.strip()
+    db.commit()
+    return _account_dict(rec)
+
+
+@router.delete("/settings/company-accounts/{account_id}")
+def delete_company_account(account_id: int, db: Session = Depends(get_db)):
+    rec = db.query(CompanyAccount).filter(CompanyAccount.id == account_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail={"error": "Account not found"})
+    db.delete(rec)
+    db.commit()
+    return {"status": "deleted"}
