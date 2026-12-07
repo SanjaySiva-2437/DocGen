@@ -46,8 +46,8 @@ class Intern(Base):
     email = Column(String, nullable=False)
     institution = Column(String, nullable=True)
     phone = Column(String, nullable=True)
-    offer_sent_at = Column(String, nullable=True)         # "YYYY-MM-DD HH:MM" — set when offer letter is sent
-    certificate_sent_at = Column(String, nullable=True)   # set when completion certificate is sent
+    offer_sent_at = Column(String, nullable=True)
+    certificate_sent_at = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class InternCounter(Base):
@@ -58,6 +58,12 @@ class InternCounter(Base):
 
 class InvoiceCounter(Base):
     __tablename__ = "invoice_counter"
+
+    id = Column(Integer, primary_key=True)
+    last_number = Column(Integer, nullable=False, default=0)
+
+class POCounter(Base):
+    __tablename__ = "po_counter"
 
     id = Column(Integer, primary_key=True)
     last_number = Column(Integer, nullable=False, default=0)
@@ -119,12 +125,53 @@ class MouCompany(Base):
     trainer_contact = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+class FinanceCategory(Base):
+    __tablename__ = "finance_categories"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
 class FinanceRecord(Base):
     __tablename__ = "finance_records"
 
     id = Column(Integer, primary_key=True, index=True)
-    entry_type = Column(String, nullable=False)   # "received" or "paid"
+    category_id = Column(Integer, ForeignKey("finance_categories.id"), nullable=True)
+    entry_type = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
-    date = Column(String, nullable=False)          # "YYYY-MM-DD"
-    notes = Column(String, nullable=True)          # company/trainer/context goes here — free text, not a strict field
+    date = Column(String, nullable=False)
+    notes = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class PasswordCategory(Base):
+    __tablename__ = "password_categories"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class PasswordEntry(Base):
+    __tablename__ = "password_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    category_id = Column(Integer, ForeignKey("password_categories.id"), nullable=False)
+    title = Column(String, nullable=False)
+    username = Column(String, nullable=True)
+    password = Column(String, nullable=True)
+    url = Column(String, nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+class CompanyAccount(Base):
+    __tablename__ = "company_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    label = Column(String, nullable=False)
+    account_holder_name = Column(String, nullable=False)
+    bank_name = Column(String, nullable=True)
+    account_number = Column(String, nullable=False)
+    ifsc_code = Column(String, nullable=True)
+    pan_number = Column(String, nullable=True)
+    mode_of_payment = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -4,13 +4,13 @@ python-multipart
 sqlalchemy
 pdfplumber
 python-docx
-pytesseract
-pdf2image
-Pillow
 jinja2
-weasyprint
+playwright
 requests
 docxtpl
 python-dateutil
 httpx
 pyinstaller
+pytesseract
+pdf2image
+Pillow
