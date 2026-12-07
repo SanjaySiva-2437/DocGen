@@ -1,306 +1,144 @@
-<div align="center">
+# 📄 DocGen
 
-# DocGen
+**Local-first desktop app that reads purchase orders with OCR and an on-device language model, then generates PDF and DOCX business documents. Nothing leaves the machine.**
 
-**A local-first desktop app for generating, extracting, and sending business documents.**
-
-Purchase orders, MoUs, trainer invoices, internship offer letters and certificates, with an on-device AI assistant and no cloud dependency.
-
-![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/license-proprietary-red)
 ![Electron](https://img.shields.io/badge/Electron-desktop-47848F?logo=electron&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)
-![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-SQLite-009688?logo=fastapi&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-local%20LLM-000000)
+![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
 
-</div>
+DocGen was built for **ACA Technologies**, a trainer-staffing business that used to produce purchase orders, MoUs, invoices, offer letters and certificates by hand in Word. It is in production use there. Everything runs offline in a single installer: an Electron shell supervises a FastAPI backend, a SQLite database, a Chromium PDF renderer and a local Ollama server.
 
----
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Supported Documents](#supported-documents)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Configuration](#configuration)
-- [Building the Windows Installer](#building-the-windows-installer)
-- [API Overview](#api-overview)
-- [Data and Privacy](#data-and-privacy)
-- [Project Status](#project-status)
-- [License](#license)
+> **Proprietary.** This repository is shared for evaluation only. See [LICENSE](LICENSE).
 
 ---
 
-## Overview
+## What it does
 
-DocGen automates the paperwork a training and internship operation produces every day. It can:
+| Area | Capability |
+|---|---|
+| **Extraction** | Upload a client PO (PDF or DOCX). Text layer first, OCR fallback (Poppler + Tesseract), regex for labelled fields, a fine-tuned 1.1B model for free-form names. A person reviews before anything is generated. |
+| **Generation** | Purchase orders, MoUs, offer letters and certificates as PDF (Jinja2 → Chromium). Trainer invoices as DOCX (docxtpl). |
+| **Numbering** | Atomic per-type counters: `PO-ACA-0001`, `INVOICE-ACA-0001`, `TRN-0001`, `INT-0001`, `MOU-0001`. |
+| **People** | Trainers, MoU companies and interns, with documents auto-linked to their owner by name. |
+| **Finance** | Categorised income and expense records, linked to generated invoices. |
+| **Operations** | Document history with preview, expiry warnings by email, SMTP sending, password vault, one-click backup and restore. |
+| **AI** | `tinyllama-po` (fine-tuned) extracts PO fields; `llama3.2:3b` polishes certificate contribution text. |
 
-- **Extract** structured fields from uploaded purchase orders (PDF or DOCX) using text parsing, OCR, pattern matching, and a local LLM.
-- **Generate** polished PDF and DOCX documents from branded templates.
-- **Track** trainers, MoU partner companies, interns, finance records, and every document generated.
-- **Email** documents directly from the app over SMTP.
+## Demo
 
-DocGen runs entirely on the user's machine. The React interface, Python backend, database, OCR engine, and language models are bundled together, so no document ever leaves the computer unless you choose to email it.
+All screenshots use fictional data produced by a seed script. No client data is in this repository.
 
-<!--
-Add screenshots here once available, e.g.:
-![Dashboard](docs/screenshots/dashboard.png)
--->
+| Dashboard | Editor (extraction) |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Editor](docs/screenshots/editor.png) |
+| **Creator** | **Trainers** |
+| ![Creator](docs/screenshots/creator.png) | ![Trainers](docs/screenshots/trainers.png) |
+| **Interns** | **Finance** |
+| ![Interns](docs/screenshots/interns.png) | ![Finance](docs/screenshots/finance.png) |
 
-## Features
+More: [MoU companies](docs/screenshots/mou-companies.png) · [History](docs/screenshots/history.png) · [Warnings](docs/screenshots/warnings.png) · [Passwords](docs/screenshots/passwords.png) · [Settings](docs/screenshots/settings.png)
 
-| Module | What it does |
-| --- | --- |
-| **Dashboard** | At-a-glance overview of your activity and key figures. |
-| **Editor** | Upload a PO (PDF or DOCX), auto-extract its fields, review and correct them, then generate the final document and optionally email it. Extraction progress is reported live. |
-| **Creator** | Generate a document from scratch using a dynamic form built from the document type definitions. |
-| **Trainers** | Manage trainers, generate an invoice from a PO, send documents, store received documents, view finance details, and see each trainer's document status. |
-| **MoU Companies** | Maintain partner companies, generate and preview MoUs. |
-| **Interns** | Manage interns, generate and email offer letters and completion certificates. An AI assistant rewrites rough contribution notes into polished certificate wording. |
-| **Finance** | Record money received and paid, view a summary, and export to CSV. |
-| **History** | Browse every generated document, re-download it, or inspect the fields used. |
-| **Warnings** | Send and log templated warning emails to recipients. |
-| **Settings** | Configure SMTP email settings and send a test message. |
+### Generated output
 
-**Highlights**
+Real output of the running app (fictional data, signatures and contact details redacted).
 
-- Fully offline document intelligence through a bundled [Ollama](https://ollama.com) runtime.
-- OCR fallback for scanned PDFs using Tesseract and Poppler.
-- Auto-numbering for POs, invoices, trainers, interns, and MoU companies.
-- Multi-date picker for recording training days attended.
-- Packaged as a single Windows installer with every native dependency included.
+| Purchase order | MoU | Internship certificate |
+|---|---|---|
+| ![PO](docs/samples/purchase-order.png) | ![MoU](docs/samples/mou.png) | ![Certificate](docs/samples/internship-certificate.png) |
 
-## Supported Documents
+## System architecture
 
-| Type | Format | Notes |
-| --- | --- | --- |
-| Purchase Order | PDF / DOCX | Client, trainer, technology, dates, quantity, rate, and total. |
-| Memorandum of Understanding | PDF | Party details, signatories, witnesses, and signature blocks. |
-| Trainer Invoice | DOCX / HTML | Blank item table, or generated from a received PO. |
-| Offer Letter | PDF | For interns. |
-| Internship Certificate | PDF | For interns, with AI-refined contribution text. |
-| Email Template | Email | Training schedule, meeting link, and pay details. |
+![Architecture](docs/architecture/system-architecture.svg)
 
-Templates live in `backend/templates/<document-type>/` and are rendered with Jinja2, WeasyPrint, and docxtpl.
+Electron spawns and supervises the backend and Ollama (reusing an Ollama that is already running), and passes bundled Tesseract/Poppler/Chromium paths to the backend through environment variables. The packaged app runs the backend as a PyInstaller `onedir` build; `app_paths.py` switches between development and frozen data directories (`%APPDATA%\DocGen` when frozen).
 
-## Tech Stack
+| Extraction pipeline | Generation flow |
+|---|---|
+| ![Extraction](docs/architecture/extraction-pipeline.svg) | ![Flow](docs/architecture/document-flow.svg) |
+
+## Measured numbers
+
+Measured on the repository itself in a Linux container (headless Chromium, no GPU, LLM not loaded). Treat them as indicative, not as a benchmark of the Windows build.
+
+| Metric | Value |
+|---|---|
+| Generation latency, PO / MoU / offer letter / certificate (PDF) | **0.63 – 0.67 s** median, p90 under 0.72 s (includes a cold Chromium launch per document) |
+| Generation latency, trainer invoice (DOCX) | **64 ms** median |
+| REST surface | 77 operations over 57 paths |
+| Database | 18 tables |
+| Code | ~4.5k lines Python, ~6.1k lines TypeScript, ~2.7k lines CSS, 5 document templates |
+
+Extraction round-trip on three generated POs (regex + OCR stage only, LLM stage unavailable in the container): quantity, rate, total, GSTIN, PAN and trainer email were recovered on 3 of 3. Dates, location and the three LLM fields came back empty, so they are shown as gaps for review. This is a self-consistency test on generated documents, not an accuracy claim on real client POs. Details in [extraction/README](docs/extraction.md).
+
+## Repository structure
+
+| Module | Description | Docs |
+|---|---|---|
+| [`backend/`](backend) | FastAPI service: routes, services, SQLAlchemy models, document templates | [backend/README](backend/README.md) |
+| [`frontend/`](frontend) | React 19 + TypeScript UI, 11 pages | [frontend/README](frontend/README.md) |
+| [`electron/`](electron) | Desktop shell, process supervision, packaging hooks | [electron/README](electron/README.md) |
+| [`ml/`](ml) | Fine-tuned PO extractor and certificate refinement: method and configuration | [ml/README](ml/README.md) |
+| [`docs/`](docs) | Diagrams, screenshots, sample output, extraction notes | [docs/extraction.md](docs/extraction.md) |
+| `installer.iss` | Inno Setup script (disk-spanned installer for the large bundle) | n/a |
+
+## Tech stack
 
 | Layer | Technology |
-| --- | --- |
-| Desktop shell | Electron, electron-builder |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router, Framer Motion, Recharts |
-| Backend | Python, FastAPI, Uvicorn, SQLAlchemy |
-| Database | SQLite |
-| Document engine | Jinja2, WeasyPrint (HTML to PDF), docxtpl and python-docx (DOCX) |
-| Extraction | pdfplumber, pdf2image + Poppler, pytesseract + Tesseract OCR, regex pattern extraction |
-| Local AI | Ollama with `tinyllama-po` (field extraction) and `llama3.2:3b` (certificate text refinement) |
-| Packaging | PyInstaller (backend), electron-builder, Inno Setup (installer) |
+|---|---|
+| Desktop | Electron, electron-builder, Inno Setup |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Framer Motion, Recharts |
+| Backend | FastAPI, Uvicorn, SQLAlchemy, SQLite, Pydantic |
+| Documents | Jinja2, Playwright/Chromium (PDF), docxtpl and python-docx (DOCX) |
+| Extraction | pdfplumber, pdf2image, Poppler, Tesseract, regex |
+| AI | Ollama, TinyLlama-1.1B QLoRA (GGUF q8_0), Llama 3.2 3B |
+| Packaging | PyInstaller (`onedir`) |
 
-## Architecture
+## Run from source
 
-```
-┌─────────────────────────────── Electron shell ───────────────────────────────┐
-│                                                                              │
-│   React + TypeScript UI  ──HTTP──▶  FastAPI backend (127.0.0.1:8000)         │
-│   (Vite in dev, static                  │                                    │
-│    build when packaged)                 ├──▶ SQLite (trainers, interns,      │
-│                                         │     documents, finance, settings)  │
-│                                         ├──▶ Jinja2 / WeasyPrint / docxtpl   │
-│                                         │     (document generation)          │
-│                                         ├──▶ Tesseract + Poppler (OCR)       │
-│                                         ├──▶ SMTP (outgoing email)           │
-│                                         └──▶ Ollama (127.0.0.1:11434)        │
-│                                               local LLM inference            │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
-
-In a packaged build, Electron starts the backend and Ollama as child processes and shuts them down when the app quits. If something is already listening on port `8000` or `11434`, Electron reuses it instead of starting a second copy. In development you run those services yourself.
-
-## Project Structure
-
-```
-Doc-Gen/
-├── electron/              # Electron main process (spawns backend and Ollama)
-│   └── main.js
-├── frontend/              # React + TypeScript + Vite UI
-│   └── src/
-│       ├── pages/         # Dashboard, Editor, Creator, Trainers, Interns, Finance, ...
-│       ├── components/    # Layout, sidebar, splash screen, shared UI
-│       ├── contexts/      # Toast and confirm-dialog providers
-│       ├── lib/api/       # Typed API clients, one per backend module
-│       └── routes.tsx     # Route and navigation definitions
-├── backend/               # FastAPI service
-│   ├── main.py            # App entry point
-│   ├── config/            # Document type and field definitions
-│   ├── models/            # SQLAlchemy models and database setup
-│   ├── routes/            # API routers (documents, trainers, interns, finance, ...)
-│   ├── services/          # Parsing, extraction, generation, email, counters
-│   └── templates/         # HTML and DOCX templates per document type
-├── installer.iss          # Inno Setup script for the Windows installer
-└── package.json           # Electron scripts and electron-builder config
-```
-
-## Getting Started
-
-### Prerequisites
-
-| Requirement | Purpose |
-| --- | --- |
-| [Node.js](https://nodejs.org) 20+ and npm | Frontend and Electron |
-| [Python](https://www.python.org) 3.10+ | Backend |
-| [Ollama](https://ollama.com) | Local language models |
-| [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) | Reading scanned PDFs |
-| [Poppler](https://github.com/oschwartz10612/poppler-windows) | PDF to image conversion |
-| [GTK3 runtime](https://www.gtk.org) | Required by WeasyPrint on Windows |
-
-### 1. Clone the repository
+Requirements: Node 20+, Python 3.11+, and optionally [Ollama](https://ollama.com), Tesseract and Poppler for the AI and OCR features.
 
 ```bash
-git clone https://github.com/Doc-Gen-org/Doc-Gen.git
-cd Doc-Gen
-```
-
-### 2. Set up the backend
-
-```bash
+# backend
 cd backend
-python -m venv venv
-venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
+python -m venv venv && venv\Scripts\activate      # source venv/bin/activate on Linux/macOS
 pip install -r requirements.txt
+playwright install chromium
+uvicorn main:app --port 8000
+
+# frontend (second terminal)
+cd frontend && npm install && npm run dev
+
+# desktop shell (third terminal, from repo root)
+npm install && npm run electron:dev
 ```
 
-If Tesseract or Poppler are not on your `PATH`, point the backend at them:
+`run-dev.bat` / `run-dev.ps1` start the whole stack on Windows. The extraction router is optional: if Tesseract or Poppler are missing the backend logs a warning and starts without it.
 
-```bash
-set TESSERACT_PATH=C:\Program Files\Tesseract-OCR\tesseract.exe
-set POPPLER_PATH=C:\path\to\poppler\bin
-```
+The fine-tuned model weights are not included. Without them the Editor still extracts labelled fields by regex; see [ml/README](ml/README.md).
 
-### 3. Set up the local AI models
+## Roadmap
 
-```bash
-ollama pull llama3.2:3b
-ollama create tinyllama-po -f <path-to-Modelfile>
-```
+- [x] PO, MoU, invoice, offer letter, certificate generation
+- [x] OCR + regex + LLM extraction pipeline
+- [x] Trainer, MoU company and intern tracking with auto-linking
+- [x] Finance tracking, warnings, backup and restore
+- [x] Offline Windows installer
+- [ ] Date and location patterns tuned to the generated PO layout
+- [ ] Held-out evaluation set for the extraction model, with published field-level accuracy
+- [ ] Automated end-to-end tests in CI
 
-`tinyllama-po` is a custom model used for purchase order field extraction. The app falls back gracefully if extraction returns nothing, but results are best with the model installed.
+## Team
 
-### 4. Install frontend and Electron dependencies
-
-```bash
-cd ..
-npm install
-npm --prefix frontend install
-```
-
-### 5. Run in development
-
-Start the backend in one terminal:
-
-```bash
-cd backend
-uvicorn main:app --reload
-```
-
-Make sure Ollama is running (`ollama serve`, or let its background service handle it), then in a second terminal from the project root:
-
-```bash
-npm run dev
-```
-
-This starts the Vite dev server on `http://localhost:5173` and opens the Electron window once it is ready.
-
-| Service | Address |
-| --- | --- |
-| Frontend (Vite) | `http://localhost:5173` |
-| Backend (FastAPI) | `http://127.0.0.1:8000` (interactive docs at `/docs`) |
-| Ollama | `http://127.0.0.1:11434` |
-
-## Configuration
-
-### Email (SMTP)
-
-The easiest way is the **Settings** page inside the app, which stores the SMTP details in the local database and includes a test-email button.
-
-Alternatively, create `backend/.env`. These values are used when no settings are saved in the app:
-
-```env
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_USER=you@example.com
-SMTP_PASSWORD=your-app-password
-FROM_EMAIL=you@example.com
-FROM_NAME=Your Organisation
-```
-
-> **Tip:** For Gmail and similar providers, use an app-specific password rather than your account password. Never commit `.env`; it is already listed in `.gitignore`.
-
-### Environment variables
-
-| Variable | Description |
-| --- | --- |
-| `TESSERACT_PATH` | Full path to `tesseract.exe` if it is not on `PATH`. |
-| `POPPLER_PATH` | Path to Poppler's `bin` folder if it is not on `PATH`. |
-| `SMTP_*`, `FROM_*` | Fallback email settings (see above). |
-
-## Building the Windows Installer
-
-Packaging happens in three stages. Native dependencies are placed under a `resources/` folder, which is git-ignored.
-
-1. **Build the backend executable** with PyInstaller (see `backend/docgen_backend.spec`). Output goes to `resources/backend/`.
-2. **Place bundled runtimes** in `resources/`: `ollama/` (with its `models/` folder), `tesseract/`, `poppler/`, and `gtk3-runtime/`.
-3. **Build the Electron app:**
-
-   ```bash
-   npm run dist
-   ```
-
-   This builds the frontend and produces an unpacked app in `release/win-unpacked/`.
-4. **Create the installer** by compiling `installer.iss` with [Inno Setup](https://jrsoftware.org/isinfo.php):
-
-   ```bash
-   "C:\Program Files\Inno Setup 6\ISCC.exe" installer.iss
-   ```
-
-   The output lands in `installer_output/`. Because the bundle with Ollama and its models is large, the installer uses disk spanning: distribute the **whole `installer_output` folder** (or a zip of it), not just the `.exe`.
-
-Run `npm run dist` again before every installer build so it packages current code.
-
-## API Overview
-
-The backend exposes a REST API at `http://127.0.0.1:8000`. Full interactive documentation is available at `/docs` while the backend is running.
-
-| Area | Endpoints |
-| --- | --- |
-| Health | `GET /health` |
-| Documents | `GET /document-types`, `POST /generate`, `POST /transform` |
-| Extraction | `POST /extract`, `GET /extract/status/{job_id}` |
-| History | `GET /history`, `GET /history/{id}/download`, `GET /history/{id}/fields`, `DELETE /history/{id}` |
-| Trainers | `/trainers`, `/trainers/{id}/received`, `/trainers/{id}/generate-invoice-from-po`, `/trainers/{id}/send-document` |
-| MoU Companies | `/mou-companies` and per-company document previews |
-| Interns | `/interns`, `/interns/{id}/generate-offer-letter`, `/interns/{id}/generate-certificate`, plus send endpoints |
-| Finance | `GET/POST /finance/records`, `GET /finance/summary`, `GET /finance/export` |
-| Email | `POST /send-email`, `GET/POST /settings/email`, `POST /settings/email/test` |
-| Warnings | `GET /warnings`, `POST /warnings/send` |
-| AI | `POST /ai/refine-contribution` |
-
-## Data and Privacy
-
-- The backend listens on `127.0.0.1` only. DocGen is designed as a single-user, local desktop application.
-- All AI inference runs locally through Ollama. No document text is sent to an external AI service.
-- In development, the database and generated files are stored under `backend/`. In a packaged build they are stored in the user's per-user application data folder, so they survive upgrades and never live inside the install directory.
-- SMTP credentials entered in Settings are stored in the local SQLite database.
-- The database, `generated_files/`, `uploaded_documents/`, and `received_documents/` are git-ignored so real client data stays out of version control.
-
-## Project Status
-
-DocGen is under active development. Interfaces, templates, and the data model may change between versions. Issues and suggestions are welcome through the [issue tracker](https://github.com/Doc-Gen-org/Doc-Gen/issues).
+| Contributor | Role |
+|---|---|
+| [Sanjay Siva](https://github.com/SanjaySiva-2437) | Backend, document engine, extraction pipeline, packaging |
+| Sarvesh Sathyanarayanan | Frontend |
+| Sanchai | ML collaboration |
 
 ## License
 
-Released under the ISC License.
+Copyright (c) 2026 Sanjay Siva. All rights reserved. Proprietary and confidential: no use, copying, modification or distribution without written permission. See [LICENSE](LICENSE).
