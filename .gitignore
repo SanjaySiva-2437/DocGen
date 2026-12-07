@@ -35,3 +35,11 @@ backend/docgen.db
 backend/generated_files/*
 backend/uploaded_documents/*
 backend/received_documents/*
+
+# Scratch / test output (may contain real document content)
+backend/test_*_output*.docx
+backend/*.db
+*.sqlite
+.idea/
+.DS_Store
+.vscode/
